@@ -222,3 +222,57 @@ def test_json_mode_prints_the_status_and_writes_nothing(tmp_path, web, capsys, m
     assert [p["state"] for p in status["probes"]] == ["agrees", "disagrees"]
     assert "DISAGREES" in out.err
     assert sorted(x.name for x in tmp_path.iterdir()) == ["probes.json"]
+
+
+# --- rnv-site-tests' fuse --------------------------------------------------
+
+def days_ago(n: int) -> str:
+    """A commit date n days and an hour ago, as the workflow gives it (ISO 8601, Z)."""
+    import datetime as dt
+    when = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=n, hours=1)
+    return when.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def run_main(tmp_path, web, monkeypatch, date=None, why=None):
+    for key, value in (("SITE_TESTS_COMMIT_DATE", date), ("SITE_TESTS_COMMIT_UNREAD", why)):
+        if value is None:
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, value)
+    path = tmp_path / "probes.json"
+    path.write_text(json.dumps(config(web, [http_probe("a", web + "/ok")])))
+    code = monitor.main(["--probes", str(path), "--status", str(tmp_path / "s.json"), "--report", str(tmp_path / "r.txt")])
+    return code, json.loads((tmp_path / "s.json").read_text()), (tmp_path / "r.txt").read_text()
+
+
+@pytest.mark.parametrize("days, warns", [(10, False), (44, False), (45, True), (60, True)])
+def test_site_tests_fuse_is_published_in_the_shape_of_the_monitors_own(tmp_path, web, monkeypatch, days, warns):
+    date = days_ago(days)
+    code, status, report = run_main(tmp_path, web, monkeypatch, date=date)
+    assert status["site_tests_fuse"] == {"last_main_commit": date, "days_since": days,
+                                         "warn_after_days": monitor.FUSE_WARN_DAYS}
+    assert set(status["site_tests_fuse"]) == set(monitor.fuse(date))
+    assert code == 0, "a fuse never changes the exit code"
+    warning = [line for line in report.splitlines() if line.startswith("WARNING:") and "rnv-site-tests" in line]
+    assert bool(warning) is warns
+    if warns:
+        assert f"{days} days old" in warning[0] and "Push any commit to rnv-site-tests' main" in warning[0]
+
+
+def test_site_tests_fuse_unread_says_why(tmp_path, web, monkeypatch):
+    code, status, report = run_main(tmp_path, web, monkeypatch, date="", why="gh api failed: HTTP 403")
+    assert status["site_tests_fuse"] == {"unread": "gh api failed: HTTP 403"}
+    assert code == 0
+    assert "rnv-site-tests' main's last commit could not be read" in report and "HTTP 403" in report
+    assert "WARNING:" not in report
+
+
+def test_site_tests_fuse_a_date_that_does_not_parse_is_unread_not_a_crash(tmp_path, web, monkeypatch):
+    code, status, _ = run_main(tmp_path, web, monkeypatch, date="not a date")
+    assert code == 0 and "unread" in status["site_tests_fuse"]
+
+
+def test_site_tests_fuse_is_absent_where_nothing_was_given(tmp_path, web, monkeypatch):
+    """A check on the PC gives neither a date nor a reason: no key, not a fault."""
+    code, status, report = run_main(tmp_path, web, monkeypatch)
+    assert code == 0 and "site_tests_fuse" not in status and "rnv-site-tests" not in report

@@ -40,7 +40,7 @@ The run exits like `rnv-brand`'s checker: **0** every probe agrees · **1** some
 
 ## Limits, stated
 
-- **Scheduled runs start late or not at all:** GitHub drops most of them, so a published status is usually hours old. For a status minutes old, run `python monitor.py --json` on the PC; the RNV Dashboard does this with `feeds surfaces --now`. GitHub also disables a public repository's schedules after 60 days without activity. Each status records how old `main`'s last commit is, and the report warns from day 45; any commit to `main` resets it. The dashboard's staleness rule above is the backstop.
+- **Scheduled runs start late or not at all:** GitHub drops most of them, so a published status is usually hours old. For a status minutes old, run `python monitor.py --json` on the PC; the RNV Dashboard does this with `feeds surfaces --now`. GitHub also disables a public repository's schedules after 60 days without activity. Each status records how old `main`'s last commit is, and the report warns from day 45; any commit to `main` resets it. It records the same for `rnv-site-tests` as `site_tests_fuse`, whose weekly schedule cannot publish its own in time: the run reads that repository's `main` from GitHub's API with its own token, and where the read fails publishes `{"unread": <why>}` instead. Neither fuse changes the exit code. The dashboard's staleness rule above is the backstop.
 - **The controls are other people's pages:** `pages.github.com` for GitHub Pages, and a popular public Space for Hugging Face. If a control disappears, its probes read unknown, never falsely down. Replace it in `probes.json`.
 
 ## Run it

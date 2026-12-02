@@ -36,9 +36,22 @@ jobs:
         id: probe
         env:
           SABOTAGE_PROBE: ${{ inputs.sabotage_probe }}
+          # Reads rnv-site-tests' public main only; no permission is added for it.
+          GH_TOKEN: ${{ github.token }}
         run: |
           MAIN_COMMIT_DATE="$(git log -1 --format=%cI)"
           export MAIN_COMMIT_DATE
+          # rnv-site-tests' fuse: its weekly schedule cannot publish its own in time,
+          # so this run reads its main's last commit date. Where the read fails the date
+          # is left empty and the reason given beside it; the monitor publishes it as unread.
+          SITE_TESTS_COMMIT_UNREAD=""
+          if ! SITE_TESTS_COMMIT_DATE="$(gh api repos/RNVizion/rnv-site-tests/commits/main --jq .commit.committer.date 2>"$RUNNER_TEMP/site-tests.err")"; then
+            SITE_TESTS_COMMIT_DATE=""
+            SITE_TESTS_COMMIT_UNREAD="gh api failed: $(tr '\n' ' ' < "$RUNNER_TEMP/site-tests.err" | head -c 300)"
+          elif [ -z "$SITE_TESTS_COMMIT_DATE" ]; then
+            SITE_TESTS_COMMIT_UNREAD="gh api answered with no commit date"
+          fi
+          export SITE_TESTS_COMMIT_DATE SITE_TESTS_COMMIT_UNREAD
           set +e
           python monitor.py --status status.json --report report.txt
           echo "code=$?" >> "$GITHUB_OUTPUT"

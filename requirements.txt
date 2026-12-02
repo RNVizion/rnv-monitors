@@ -1,3 +1,3 @@
 requests==2.34.2
 # The brand register, pinned by commit: the color server's expected answer is read from it, never typed.
-rnv-brand @ git+https://github.com/RNVizion/rnv-brand@108213b82a4f71163ddd04b56ea15c2425de45dc
+rnv-brand @ git+https://github.com/RNVizion/rnv-brand@d3cbb3727d624be392ed4eaa74e7d2b228d4b195

@@ -268,6 +268,28 @@ def fuse(main_commit_date: str | None) -> dict | None:
     return {"last_main_commit": main_commit_date, "days_since": days, "warn_after_days": FUSE_WARN_DAYS}
 
 
+SITE_TESTS = "rnv-site-tests"
+
+
+def site_tests_fuse(commit_date: str | None, unread_why: str | None) -> dict | None:
+    """rnv-site-tests' fuse, made by fuse(): its weekly schedule cannot publish its own in time.
+
+    The workflow reads rnv-site-tests' main's last commit date and gives it as
+    SITE_TESTS_COMMIT_DATE, or, where the read failed, the reason as
+    SITE_TESTS_COMMIT_UNREAD. A date gives the fuse; a reason gives {"unread": why};
+    nothing at all (a check on the PC) gives None, and the key is left out.
+    It never changes the exit code: a fuse is not a probe.
+    """
+    if commit_date:
+        try:
+            return fuse(commit_date)
+        except ValueError:
+            return {"unread": f"the date given, {commit_date!r}, is not an ISO 8601 date"}
+    if unread_why:
+        return {"unread": unread_why}
+    return None
+
+
 def report_text(status: dict) -> str:
     lines = []
     if status.get("sabotage"):
@@ -279,6 +301,12 @@ def report_text(status: dict) -> str:
     if f and f["days_since"] >= FUSE_WARN_DAYS:
         lines.append(f"WARNING: main's last commit is {f['days_since']} days old; GitHub disables this "
                      f"schedule at 60. Push any commit to main to reset it.")
+    s = status.get("site_tests_fuse")
+    if s and "unread" in s:
+        lines.append(f"NOTE: {SITE_TESTS}' main's last commit could not be read, so its fuse is unknown: {s['unread']}")
+    elif s and s["days_since"] >= FUSE_WARN_DAYS:
+        lines.append(f"WARNING: {SITE_TESTS}' main's last commit is {s['days_since']} days old; GitHub disables its "
+                     f"schedule at 60. Push any commit to {SITE_TESTS}' main to reset it.")
     if status.get("run_url"):
         lines.append(f"Run: {status['run_url']}")
     return "\n".join(lines) + "\n"
@@ -310,6 +338,9 @@ def main(argv=None) -> int:
         "run_url": f"{server}/{repo}/actions/runs/{run_id}" if server and repo and run_id else None,
         "stale_after_minutes": STALE_AFTER_MINUTES,
     }
+    site = site_tests_fuse(os.environ.get("SITE_TESTS_COMMIT_DATE"), os.environ.get("SITE_TESTS_COMMIT_UNREAD"))
+    if site is not None:
+        status["site_tests_fuse"] = site
     text = report_text(status)
     if args.json:
         print(text, end="", file=sys.stderr)
